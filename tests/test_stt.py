@@ -237,6 +237,35 @@ async def test_error_message_is_reported():
     assert any("401" in f.error and "bad key" in f.error for f in errors)
 
 
+async def test_final_words_survive_a_dropped_connection():
+    async def script(ws, message, captured):
+        if captured["connections"] == 1:
+            if isinstance(message, bytes):
+                await ws.send(json.dumps({"tokens": [_token("My number is 555", final=True)]}))
+                await ws.close(1011, "dropped")
+        elif message == json.dumps({"type": "finalize"}):
+            await ws.send(
+                json.dumps({"tokens": [_token(" 1234.", final=True), _token("<fin>", final=True)]})
+            )
+
+    captured: dict = {}
+    async with serve(_server(captured, script), "127.0.0.1", 0) as server:
+        down, _ = await run_test(
+            _service(server),
+            frames_to_send=[
+                VADUserStartedSpeakingFrame(),
+                *_audio(1),
+                SleepFrame(sleep=1.5),
+                VADUserStoppedSpeakingFrame(),
+                SleepFrame(sleep=0.3),
+            ],
+        )
+
+    assert captured["connections"] == 2
+    finals = [f.text for f in down if isinstance(f, TranscriptionFrame)]
+    assert finals == ["My number is 555 1234."]
+
+
 async def test_settings_update_reconnects_with_the_new_config():
     async def script(ws, message, captured):
         pass

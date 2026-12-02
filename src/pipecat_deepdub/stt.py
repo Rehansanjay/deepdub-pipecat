@@ -325,7 +325,6 @@ class DeepdubSTTService(WebsocketSTTService):
             self._websocket = await self._websocket_connect(
                 self._url, additional_headers={"Authorization": f"Bearer {self._api_key}"}
             )
-            self._final_tokens = []
             await self._websocket.send(json.dumps(self._config_message()))
             await self._call_event_handler("on_connected")
         except Exception as e:
